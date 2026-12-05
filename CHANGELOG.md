@@ -6,6 +6,7 @@ Wszystkie istotne zmiany w projekcie **MoneyLiveTranslator** (by **MoneyMitchStu
 ### Dodano
 - Automatyczne pobieranie i wypakowywanie paczki GPU (`whisper-nvidia-cuda.zip` lub `whisper-amd-vulkan.zip` z wydania `tag/mf`) przy pierwszym włączeniu trybu Offline z włączonym GPU — bez konieczności ręcznego klikania przycisku.
 - Bezpieczny fallback do folderu `cpu_blas` w razie błędu sieci lub braku paczki GPU.
+- Licencję freeware (`LICENSE.txt`) oraz dokumentację (`DOCUMENTATION.md`).
 
 ## [2.8.2] - 2026-12-05
 ### Zmieniono

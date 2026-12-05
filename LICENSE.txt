@@ -1,0 +1,23 @@
+FREEWARE LICENSE — MoneyLiveTranslator
+
+Copyright (c) 2026 MoneyMitchStudios
+
+1. Udzielenie licencji (Freeware)
+MoneyMitchStudios udziela użytkownikowi bezpłatnej, niewyłącznej, nieprzenoszalnej
+licencji na pobieranie, instalowanie oraz uruchamianie programu MoneyLiveTranslator
+do celów osobistych i niekomercyjnych na systemie Windows.
+
+2. Ograniczenia
+- Program jest udostępniany w modelu freeware ("jak jest" / AS-IS).
+- Zabrania się odpłatnego rozpowszechniania, sublicencjonowania lub podszywania się
+  pod wydawcę MoneyMitchStudios bez uprzedniej pisemnej zgody autora.
+
+3. Wyłączenie odpowiedzialności
+Autor oraz wydawca (MoneyMitchStudios) nie ponoszą odpowiedzialności za jakiekolwiek
+szkody, utratę danych, opóźnienia, błędy tłumaczeń ani zmiany w działaniu innych
+programów lub sterowników powstałe w związku z używaniem oprogramowania.
+
+4. Komponenty zewnętrzne
+Oprogramowanie korzysta z zewnętrznych bibliotek i usług (m.in. whisper.cpp,
+CustomTkinter, PyAudioWPatch, Google GenAI, Groq, OpenAI, DeepL), które podlegają
+własnym licencjom i regulaminom ich właścicieli.

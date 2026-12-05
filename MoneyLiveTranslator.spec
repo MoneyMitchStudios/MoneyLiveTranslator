@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('logo.png', '.'), ('whisper_vulkan', 'whisper_vulkan')]
+datas = [('logo.png', '.'), ('cpu_blas', 'cpu_blas')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('customtkinter')
