@@ -1,0 +1,8 @@
+requests
+customtkinter
+pystray
+pillow
+google-genai
+pyaudiowpatch
+numpy
+pyinstaller
