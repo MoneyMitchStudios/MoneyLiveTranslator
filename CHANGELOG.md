@@ -2,9 +2,21 @@
 
 Wszystkie istotne zmiany w projekcie **MoneyLiveTranslator** (by **MoneyMitchStudios**) od wersji 1.0.
 
+## [2.8.3] - 2026-12-05
+### Dodano
+- Automatyczne pobieranie i wypakowywanie paczki GPU (`whisper-nvidia-cuda.zip` lub `whisper-amd-vulkan.zip` z wydania `tag/mf`) przy pierwszym włączeniu trybu Offline z włączonym GPU — bez konieczności ręcznego klikania przycisku.
+- Bezpieczny fallback do folderu `cpu_blas` w razie błędu sieci lub braku paczki GPU.
+
+## [2.8.2] - 2026-12-05
+### Zmieniono
+- Zmieniono nazwę głównego folderu silnika CPU/BLAS z `whisper_vulkan` na `cpu_blas`.
+### Dodano
+- Automatyczne wykrywanie karty graficznej w systemie Windows (**NVIDIA / AMD / Intel**).
+- Pobieranie i wypakowywanie paczek GPU z wydania GitHub Releases (`tag/mf`) do `%APPDATA%\MoneyLiveTranslator\gpu_runtime`.
+
 ## [2.8.1] - 2026-12-05
 ### Naprawiono
-- Błąd `Read timed out` przy korzystaniu z dużych modeli Whisper (np. `ggml-large-v3-q5_0.bin`) — zwiększono timeout zapytania `/inference` do 90 s oraz czas oczekiwania na start serwera do 30 s.
+- Błąd `Read timed out` przy korzystaniu z dużych modeli Whisper (`ggml-large-v3-q5_0.bin`) — zwiększono timeout zapytania `/inference` do 90 s oraz czas oczekiwania na start serwera do 30 s.
 ### Zmieniono
 - Zaktualizowano wydawcę aplikacji i instalatora na **MoneyMitchStudios**.
 
@@ -32,7 +44,7 @@ Wszystkie istotne zmiany w projekcie **MoneyLiveTranslator** (by **MoneyMitchStu
 
 ## [2.5] - 2026-12-05
 ### Dodano
-- Pobieranie modeli Whisper na żądanie prosto z aplikacji z paskiem postępu i bezpiecznym zapisem do `%APPDATA%` (zmniejszenie rozmiaru instalatora do ~35 MB).
+- Pobieranie modeli Whisper na żądanie prosto z aplikacji z paskiem postępu i bezpiecznym zapisem do `%APPDATA%`.
 
 ## [2.4] - 2026-12-05
 ### Dodano

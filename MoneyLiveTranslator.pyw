@@ -9,6 +9,7 @@ import socket
 import ctypes
 import ctypes.wintypes
 import winreg
+import zipfile
 import traceback
 import webbrowser
 import subprocess
@@ -30,7 +31,10 @@ from google.genai import types
 # ================= PODSTAWOWA KONFIGURACJA =================
 APP_NAME = "MoneyLiveTranslator"
 APP_PUBLISHER = "MoneyMitchStudios"
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.8.3"
+
+CPU_RUNTIME_DIR_NAME = "cpu_blas"
+GPU_RUNTIME_DIR_NAME = "gpu_runtime"
 
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = sys._MEIPASS
@@ -43,6 +47,7 @@ DATA_DIR = os.path.join(os.environ.get("APPDATA", RESOURCE_DIR), APP_NAME)
 DEFAULT_MODELS_DIR = os.path.join(DATA_DIR, "models")
 DEFAULT_LOG_DIR = os.path.join(DATA_DIR, "logs")
 DEFAULT_CRASH_DIR = os.path.join(DATA_DIR, "crash_logs")
+GPU_PACKS_DIR = os.path.join(DATA_DIR, GPU_RUNTIME_DIR_NAME)
 
 for _d in (DATA_DIR, DEFAULT_MODELS_DIR, DEFAULT_LOG_DIR, DEFAULT_CRASH_DIR):
     os.makedirs(_d, exist_ok=True)
@@ -50,6 +55,11 @@ for _d in (DATA_DIR, DEFAULT_MODELS_DIR, DEFAULT_LOG_DIR, DEFAULT_CRASH_DIR):
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 LOGO_PATH = os.path.join(RESOURCE_DIR, "logo.png")
 ACTIVE_CRASH_DIR = DEFAULT_CRASH_DIR
+
+GPU_PACK_URLS = {
+    "NVIDIA": "https://github.com/MoneyMitchStudios/MoneyLiveTranslator/releases/download/mf/whisper-nvidia-cuda.zip",
+    "AMD": "https://github.com/MoneyMitchStudios/MoneyLiveTranslator/releases/download/mf/whisper-amd-vulkan.zip",
+}
 
 # Paleta (Modern Minimalist Dark + Emerald)
 BG_MAIN = "#0B0E14"
@@ -139,26 +149,31 @@ API_KEY_URLS = {
     "deepl_key": "https://www.deepl.com/your-account/keys",
 }
 
-CHANGELOG_TEXT = """v2.8.1 (Aktualna)
-• Naprawiono błąd 'Read timed out' dla dużych modeli Whisper (timeout zwiększony do 90 s, start serwera do 30 s)
+CHANGELOG_TEXT = """v2.8.3 (Aktualna)
+• Automatyczne pobieranie i wypakowywanie paczki GPU (NVIDIA / AMD) przy pierwszym włączeniu trybu Offline
+• Bezpieczny fallback do folderu cpu_blas w razie błędu sieci lub braku paczki GPU
+
+v2.8.2
+• Zmieniono nazwę głównego folderu silnika CPU/BLAS na 'cpu_blas'
+• Dodano automatyczne wykrywanie karty graficznej (NVIDIA / AMD / Intel)
+• Dodano pobieranie i wypakowywanie paczek GPU (NVIDIA CUDA / AMD Vulkan) z wydania GitHub Releases (tag/mf)
+
+v2.8.1
+• Naprawiono błąd 'Read timed out' dla dużych modeli Whisper (timeout 90 s, start serwera 30 s)
 • Zaktualizowano wydawcę aplikacji na MoneyMitchStudios
 
 v2.8
-• Całkowicie przebudowany, minimalistyczny interfejs z bocznym menu i kartami — zero scrollowania
-• Możliwość zmiany rozmiaru okna (resizable)
-• Nowa opcja w Ustawieniach: przycisk X minimalizuje do traya lub całkowicie zamyka program
+• Minimalistyczny interfejs z bocznym menu i kartami — zero scrollowania
+• Możliwość zmiany rozmiaru okna oraz opcja zachowania przycisku X (tray / zamknięcie)
 
 v2.7
 • Opisy wszystkich modeli (rozmiar, szybkość, dokładność, zalecany sprzęt CPU/GPU)
 
 v2.6
-• 9 modeli Whisper (CPU / AMD / RTX), menedżer usuwania, limit wątków CPU (-t) i GPU toggle
-• Szyfrowanie kluczy API (Windows DPAPI), linki do paneli API, Test połączenia
-• Dziennik awarii crash_YYYY-MM-DD.log, wybór folderów, normalizacja głośności, Push-to-Talk
-• Zakładka Historia, własny słownik (Prompt), własna pozycja napisów, dynamiczny port
+• 9 modeli Whisper, menedżer usuwania, limit wątków CPU (-t) i GPU toggle, DPAPI, crash logi, Historia, PTT
 
 v2.5
-• Pobieranie modeli Whispera na żądanie z paskiem postępu (lekki instalator ~35 MB)
+• Pobieranie modeli Whispera na żądanie z paskiem postępu
 
 v2.4
 • Własne skróty klawiszowe oraz personalizacja kolorów i ramki napisów
@@ -167,8 +182,7 @@ v2.3
 • Konwersja audio 16 kHz Mono, filtr halucynacji, wybór języka mówiącego, Windows Mutex
 
 v2.2
-• Integracja lokalnego serwera whisper-server.exe + darmowe tłumaczenie na polski
-• Naprawa błędu WASAPI [Errno -9999]
+• Integracja lokalnego serwera whisper-server.exe + darmowe tłumaczenie na polski + poprawka WASAPI
 
 v2.0
 • Nowy interfejs CustomTkinter (Dark + Emerald), Groq, OpenAI, DeepL, tryb click-through
@@ -177,7 +191,7 @@ v1.5
 • Tłumaczenie dwustronne (system + mikrofon), detekcja mowy (VAD), tray i logi .txt
 
 v1.0
-• Pierwsze wydanie: przechwytywanie dźwięku WASAPI Loopback, tłumaczenie Gemini, nakładka napisów
+• Pierwsze wydanie: WASAPI Loopback, tłumaczenie Gemini, nakładka napisów
 """
 
 TARGET_LANGUAGES = ["polski", "angielski", "niemiecki", "holenderski", "hiszpański", "francuski", "ukraiński"]
@@ -228,6 +242,10 @@ TRANSLATIONS = {
         "mic_toggle": "Tłumacz też mój mikrofon", "ptt_toggle": "Push-to-Talk",
         "engine": "Silnik", "model": "Model", "cpu_threads": "Wątki CPU", "use_gpu": "Użyj GPU (jeśli dostępne)",
         "custom_prompt": "Własny słownik / nazwy gier",
+        "gpu_detected": "Wykryte GPU:", "gpu_none": "Brak dedykowanego GPU (tryb CPU/BLAS)",
+        "gpu_pack_ready": "✓ Paczka GPU gotowa", "gpu_pack_missing": "Paczka GPU niepobrana",
+        "btn_dl_gpu": "Pobierz paczkę GPU", "gpu_downloading": "Pobieranie paczki GPU...",
+        "gpu_dl_done": "Pobrano i wypakowano paczkę GPU!", "gpu_dl_err": "Błąd paczki GPU",
         "model_ready": "✓ Gotowy", "model_missing": "Brak na dysku",
         "btn_download": "Pobierz", "btn_delete": "Usuń", "dl_downloading": "Pobieranie...",
         "dl_done": "Pobrano model!", "dl_error": "Błąd pobierania", "del_done": "Usunięto model.",
@@ -274,6 +292,10 @@ TRANSLATIONS = {
         "mic_toggle": "Also translate my mic", "ptt_toggle": "Push-to-Talk",
         "engine": "Engine", "model": "Model", "cpu_threads": "CPU threads", "use_gpu": "Use GPU (if available)",
         "custom_prompt": "Custom dictionary / game terms",
+        "gpu_detected": "Detected GPU:", "gpu_none": "No dedicated GPU (CPU/BLAS mode)",
+        "gpu_pack_ready": "✓ GPU pack ready", "gpu_pack_missing": "GPU pack not downloaded",
+        "btn_dl_gpu": "Download GPU pack", "gpu_downloading": "Downloading GPU pack...",
+        "gpu_dl_done": "GPU pack downloaded & extracted!", "gpu_dl_err": "GPU pack error",
         "model_ready": "✓ Ready", "model_missing": "Not downloaded",
         "btn_download": "Download", "btn_delete": "Delete", "dl_downloading": "Downloading...",
         "dl_done": "Model downloaded!", "dl_error": "Download error", "del_done": "Model deleted.",
@@ -312,6 +334,75 @@ TRANSLATIONS = {
 # ===========================================================
 
 ctk.set_appearance_mode("dark")
+
+
+# ================= WYKRYWANIE GPU I POBIERANIE PACZEK =================
+def detect_gpu() -> dict:
+    """Wykrywa kartę graficzną w systemie Windows (NVIDIA / AMD / Intel)."""
+    info = {"vendor": "CPU", "name": "", "url": None}
+    try:
+        ps_cmd = "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name"
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", ps_cmd],
+            text=True, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=6,
+        )
+        names = [line.strip() for line in out.splitlines() if line.strip()]
+        for name in names:
+            upper = name.upper()
+            if "NVIDIA" in upper or "GEFORCE" in upper or "RTX" in upper or "GTX" in upper:
+                return {"vendor": "NVIDIA", "name": name, "url": GPU_PACK_URLS["NVIDIA"]}
+        for name in names:
+            upper = name.upper()
+            if "AMD" in upper or "RADEON" in upper:
+                return {"vendor": "AMD", "name": name, "url": GPU_PACK_URLS["AMD"]}
+        if names:
+            return {"vendor": "OTHER", "name": names[0], "url": None}
+    except Exception:
+        pass
+    return info
+
+
+def is_gpu_pack_ready(vendor: str) -> bool:
+    if vendor not in GPU_PACK_URLS:
+        return False
+    if not os.path.isdir(GPU_PACKS_DIR):
+        return False
+    if not os.path.exists(os.path.join(GPU_PACKS_DIR, "whisper-server.exe")):
+        return False
+    if vendor == "NVIDIA":
+        return os.path.exists(os.path.join(GPU_PACKS_DIR, "ggml-cuda.dll"))
+    if vendor == "AMD":
+        return os.path.exists(os.path.join(GPU_PACKS_DIR, "ggml-vulkan.dll")) or os.path.exists(os.path.join(GPU_PACKS_DIR, "ggml-blas.dll"))
+    return False
+
+
+def download_and_extract_gpu_pack(vendor: str, stop_check=None) -> tuple[bool, str]:
+    """Pobiera paczkę ZIP z GitHub Releases (tag/mf) i wypakowuje ją do GPU_PACKS_DIR."""
+    url = GPU_PACK_URLS.get(vendor)
+    if not url:
+        return False, "Brak URL paczki GPU"
+    os.makedirs(GPU_PACKS_DIR, exist_ok=True)
+    zip_part = os.path.join(GPU_PACKS_DIR, f"{vendor.lower()}_pack.zip.part")
+    try:
+        with requests.get(url, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(zip_part, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1024 * 512):
+                    if stop_check and stop_check():
+                        return False, "Anulowano"
+                    if chunk:
+                        f.write(chunk)
+        with zipfile.ZipFile(zip_part, "r") as zf:
+            zf.extractall(GPU_PACKS_DIR)
+        return True, "OK"
+    except Exception as e:
+        return False, str(e)[:60]
+    finally:
+        try:
+            if os.path.exists(zip_part):
+                os.remove(zip_part)
+        except Exception:
+            pass
 
 
 # ================= CRASH LOGGING =================
@@ -382,7 +473,7 @@ def find_free_port() -> int:
 
 
 def find_model_path(model_filename: str, models_dir: str) -> str | None:
-    for folder in (models_dir, DEFAULT_MODELS_DIR, os.path.join(RESOURCE_DIR, "whisper_vulkan")):
+    for folder in (models_dir, DEFAULT_MODELS_DIR, os.path.join(RESOURCE_DIR, CPU_RUNTIME_DIR_NAME)):
         if not folder:
             continue
         candidate = os.path.join(folder, model_filename)
@@ -711,9 +802,10 @@ class SubtitleOverlay:
 
 
 class TranslationEngine:
-    """Silnik tłumaczeń: dynamiczny port, limit wątków CPU, GPU toggle, custom prompt, stała sesja HTTP."""
-    def __init__(self, cfg: dict):
+    """Silnik tłumaczeń: obsługa folderu cpu_blas oraz pobranego gpu_runtime."""
+    def __init__(self, cfg: dict, gpu_info: dict = None):
         self.cfg = dict(cfg)
+        self.gpu_info = gpu_info or {"vendor": "CPU", "name": "", "url": None}
         self.context = deque(maxlen=3)
         self.last_transcript = ""
         self.context_lock = threading.Lock()
@@ -727,12 +819,26 @@ class TranslationEngine:
         elif self.cfg["provider"] == "Offline (Lokalny Whisper)":
             self._start_local_server(self.cfg["model"])
 
+    def _resolve_runtime_dir(self) -> str:
+        cpu_dir = os.path.join(RESOURCE_DIR, CPU_RUNTIME_DIR_NAME)
+        use_gpu = bool(self.cfg.get("use_gpu", True))
+        vendor = self.gpu_info.get("vendor", "CPU")
+        if use_gpu and vendor in GPU_PACK_URLS and is_gpu_pack_ready(vendor):
+            return GPU_PACKS_DIR
+        return cpu_dir
+
     def _start_local_server(self, model_filename: str):
-        local_dir = os.path.join(RESOURCE_DIR, "whisper_vulkan")
-        exe_path = os.path.join(local_dir, "whisper-server.exe")
-        model_path = find_model_path(model_filename, self.cfg.get("models_dir", DEFAULT_MODELS_DIR))
+        runtime_dir = self._resolve_runtime_dir()
+        exe_path = os.path.join(runtime_dir, "whisper-server.exe")
         if not os.path.exists(exe_path):
-            raise RuntimeError("Brak whisper-server.exe w folderze whisper_vulkan")
+            fallback_dir = os.path.join(RESOURCE_DIR, CPU_RUNTIME_DIR_NAME)
+            fallback_exe = os.path.join(fallback_dir, "whisper-server.exe")
+            if os.path.exists(fallback_exe):
+                runtime_dir, exe_path = fallback_dir, fallback_exe
+            else:
+                raise RuntimeError(f"Brak whisper-server.exe w folderze {CPU_RUNTIME_DIR_NAME}")
+
+        model_path = find_model_path(model_filename, self.cfg.get("models_dir", DEFAULT_MODELS_DIR))
         if not model_path:
             raise RuntimeError(f"Brak modelu: {model_filename}")
 
@@ -748,10 +854,9 @@ class TranslationEngine:
             cmd.append("--no-gpu")
 
         self.local_proc = subprocess.Popen(
-            cmd, cwd=local_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cmd, cwd=runtime_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        # Zwiększony limit czasu ładowania dla dużych modeli (np. large-v3 ~1 GB)
         deadline = time.time() + 30.0
         while time.time() < deadline:
             if self.local_proc.poll() is not None:
@@ -908,7 +1013,6 @@ class TranslationEngine:
             if prompt_parts:
                 data["prompt"] = " ".join(prompt_parts)
 
-            # Zwiększony timeout (90 s) dla dużych modeli (np. large-v3 na CPU)
             r = self.session.post(
                 f"http://127.0.0.1:{self.local_port}/inference",
                 files={"file": ("audio.wav", wav_bytes, "audio/wav")},
@@ -934,10 +1038,11 @@ class TranslationEngine:
 class MoneyLiveTranslatorApp:
     def __init__(self):
         self.cfg = load_config()
+        self.gpu_info = detect_gpu()
         self.root = ctk.CTk()
         self.root.title(f"{APP_NAME} {APP_VERSION}")
-        self.root.geometry("800x540")
-        self.root.minsize(740, 510)
+        self.root.geometry("820x560")
+        self.root.minsize(740, 520)
         self.root.resizable(True, True)
         self.root.configure(fg_color=BG_MAIN)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_window)
@@ -954,10 +1059,14 @@ class MoneyLiveTranslatorApp:
         self.active_streams = []
         self.engine = None
         self.is_running = False
+        self.is_starting = False
         self.is_downloading = False
+        self.is_downloading_gpu = False
         self.dl_bar = None
         self.dl_btn = None
         self.dl_status_lbl = None
+        self.gpu_dl_btn = None
+        self.gpu_status_lbl = None
         self.model_desc_lbl = None
         self.history_box = None
         self.tray_icon = None
@@ -1023,7 +1132,6 @@ class MoneyLiveTranslatorApp:
         self.main_container.columnconfigure(1, weight=1)
         self.main_container.rowconfigure(0, weight=1)
 
-        # ================= LEWY SIDEBAR =================
         sidebar = ctk.CTkFrame(self.main_container, width=195, fg_color=BG_SIDEBAR, corner_radius=0)
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
@@ -1092,7 +1200,6 @@ class MoneyLiveTranslatorApp:
             font=ctk.CTkFont("Segoe UI", 13, "bold"), command=self._open_about_window,
         ).pack(side="left", padx=(6, 0))
 
-        # ================= PRAWY OBSZAR TREŚCI =================
         right = ctk.CTkFrame(self.main_container, fg_color=BG_MAIN, corner_radius=0)
         right.grid(row=0, column=1, sticky="nsew", padx=20, pady=16)
         right.columnconfigure(0, weight=1)
@@ -1250,10 +1357,10 @@ class MoneyLiveTranslatorApp:
     # ================= STRONA 2: AI =================
     def _build_page_ai(self, parent):
         c1 = self._make_card(parent, "sec_engine")
-        c1.pack(fill="x", pady=(0, 10))
+        c1.pack(fill="x", pady=(0, 8))
 
         row = ctk.CTkFrame(c1, fg_color="transparent")
-        row.pack(fill="x", padx=14, pady=(0, 8))
+        row.pack(fill="x", padx=14, pady=(0, 6))
         row.columnconfigure(0, weight=1)
         row.columnconfigure(1, weight=1)
         row.columnconfigure(2, weight=0)
@@ -1270,16 +1377,16 @@ class MoneyLiveTranslatorApp:
 
         self.model_desc_lbl = ctk.CTkLabel(
             c1, text="", font=ctk.CTkFont("Segoe UI", 11), text_color=TEXT_MUTED,
-            fg_color=BG_INPUT, corner_radius=8, justify="left", anchor="w", padx=10, pady=6,
+            fg_color=BG_INPUT, corner_radius=8, justify="left", anchor="w", padx=10, pady=5,
         )
-        self.model_desc_lbl.pack(fill="x", padx=14, pady=(0, 12))
+        self.model_desc_lbl.pack(fill="x", padx=14, pady=(0, 10))
         self._update_model_desc()
 
         c2 = self._make_card(parent, "sec_config")
-        c2.pack(fill="x", pady=(0, 10))
+        c2.pack(fill="x", pady=(0, 8))
 
         self.keys_frame = ctk.CTkFrame(c2, fg_color="transparent")
-        self.keys_frame.pack(fill="x", padx=14, pady=(0, 10))
+        self.keys_frame.pack(fill="x", padx=14, pady=(0, 8))
 
         self.gemini_key_var = ctk.StringVar(value=self.cfg.get("gemini_key", ""))
         self.groq_key_var = ctk.StringVar(value=self.cfg.get("groq_key", ""))
@@ -1315,6 +1422,8 @@ class MoneyLiveTranslatorApp:
         self.dl_bar = None
         self.dl_btn = None
         self.dl_status_lbl = None
+        self.gpu_dl_btn = None
+        self.gpu_status_lbl = None
 
         prov = self.provider_var.get()
 
@@ -1348,9 +1457,9 @@ class MoneyLiveTranslatorApp:
             size_txt = f" ({os.path.getsize(m_path) / (1024*1024):.0f} MB)" if exists else ""
 
             dl_box = ctk.CTkFrame(self.keys_frame, fg_color=BG_INPUT, corner_radius=8, border_width=1, border_color=BORDER_COLOR)
-            dl_box.pack(fill="x", pady=(0, 8))
+            dl_box.pack(fill="x", pady=(0, 6))
             top = ctk.CTkFrame(dl_box, fg_color="transparent")
-            top.pack(fill="x", padx=10, pady=6)
+            top.pack(fill="x", padx=10, pady=5)
 
             self.dl_status_lbl = ctk.CTkLabel(
                 top, text=(self.t("model_ready") + size_txt) if exists else self.t("model_missing"),
@@ -1374,7 +1483,7 @@ class MoneyLiveTranslatorApp:
                 self.dl_btn.pack(side="right")
                 self.dl_bar = ctk.CTkProgressBar(dl_box, height=4, fg_color=BG_CARD, progress_color=ACCENT)
                 self.dl_bar.set(0)
-                self.dl_bar.pack(fill="x", padx=10, pady=(0, 6))
+                self.dl_bar.pack(fill="x", padx=10, pady=(0, 5))
 
             g = ctk.CTkFrame(self.keys_frame, fg_color="transparent")
             g.pack(fill="x")
@@ -1393,7 +1502,7 @@ class MoneyLiveTranslatorApp:
                 col_l, from_=1, to=max_cores, variable=self.cpu_threads_var,
                 button_color=ACCENT, progress_color=ACCENT, fg_color=BG_INPUT,
                 command=lambda v: (cpu_lbl.configure(text=f"{int(round(float(v)))}"), self._save_ui()),
-            ).pack(fill="x", pady=(2, 8))
+            ).pack(fill="x", pady=(2, 6))
 
             ctk.CTkLabel(col_l, text=self.t("custom_prompt"), font=ctk.CTkFont("Segoe UI", 11), text_color=TEXT_MUTED).pack(anchor="w", pady=(0, 2))
             p_entry = ctk.CTkEntry(col_l, textvariable=self.custom_prompt_var, placeholder_text="np. Valorant, AWP, smoke...", height=28, fg_color=BG_INPUT, border_color=BORDER_COLOR)
@@ -1402,8 +1511,49 @@ class MoneyLiveTranslatorApp:
 
             col_r = ctk.CTkFrame(g, fg_color="transparent")
             col_r.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-            ctk.CTkSwitch(col_r, text=self.t("use_gpu"), variable=self.use_gpu_var, progress_color=ACCENT, command=self._save_ui).pack(anchor="w", pady=(8, 12))
+            ctk.CTkSwitch(col_r, text=self.t("use_gpu"), variable=self.use_gpu_var, progress_color=ACCENT, command=self._save_ui).pack(anchor="w", pady=(2, 4))
+
+            vendor = self.gpu_info.get("vendor", "CPU")
+            gpu_name = self.gpu_info.get("name", "")
+            gpu_txt = f"{self.t('gpu_detected')} {gpu_name}" if gpu_name else self.t("gpu_none")
+            self.gpu_status_lbl = ctk.CTkLabel(
+                col_r, text=gpu_txt, font=ctk.CTkFont("Segoe UI", 10), text_color=ACCENT if vendor in GPU_PACK_URLS else TEXT_MUTED,
+                anchor="w", justify="left", wraplength=240,
+            )
+            self.gpu_status_lbl.pack(anchor="w", pady=(0, 4))
+
+            if vendor in GPU_PACK_URLS:
+                pack_ready = is_gpu_pack_ready(vendor)
+                self.gpu_dl_btn = ctk.CTkButton(
+                    col_r,
+                    text=self.t("gpu_pack_ready") if pack_ready else f"{self.t('btn_dl_gpu')} ({vendor})",
+                    height=24,
+                    fg_color=BG_INPUT if pack_ready else ACCENT,
+                    hover_color=BORDER_COLOR if pack_ready else ACCENT_HOVER,
+                    text_color=ACCENT if pack_ready else "#062016",
+                    border_width=1, border_color=ACCENT if pack_ready else BORDER_COLOR,
+                    font=ctk.CTkFont("Segoe UI", 10, "bold"),
+                    command=lambda v=vendor: self._start_gpu_pack_download(v),
+                )
+                self.gpu_dl_btn.pack(fill="x", pady=(0, 4))
+
             add_key_with_link(col_r, "key_deepl", "deepl_key", self.deepl_key_var)
+
+    def _start_gpu_pack_download(self, vendor: str):
+        if self.is_downloading_gpu:
+            return
+        self.is_downloading_gpu = True
+        if self.gpu_dl_btn and self.gpu_dl_btn.winfo_exists():
+            self.gpu_dl_btn.configure(state="disabled", text=self.t("gpu_downloading"))
+
+        def worker():
+            ok, err = download_and_extract_gpu_pack(vendor, lambda: not self.app_alive)
+            if ok:
+                self.ui_queue.put(("gpu_dl_done", (True, self.t("gpu_dl_done"))))
+            else:
+                self.ui_queue.put(("gpu_dl_done", (False, f"{self.t('gpu_dl_err')}: {err}")))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _delete_model(self, path: str):
         try:
@@ -1917,6 +2067,8 @@ class MoneyLiveTranslatorApp:
         return channels, rate
 
     def _start(self):
+        if self.is_running or self.is_starting:
+            return
         self._save_ui()
         prov = self.cfg["provider"]
         if (prov == "Gemini" and not self.cfg["gemini_key"]) or \
@@ -1936,8 +2088,36 @@ class MoneyLiveTranslatorApp:
             self.status_label.configure(text=self.t("err_no_device"))
             return
 
+        vendor = self.gpu_info.get("vendor", "CPU")
+        need_auto_gpu = (
+            prov == "Offline (Lokalny Whisper)"
+            and bool(self.cfg.get("use_gpu", True))
+            and vendor in GPU_PACK_URLS
+            and not is_gpu_pack_ready(vendor)
+        )
+
+        if need_auto_gpu:
+            self.is_starting = True
+            self.is_downloading_gpu = True
+            self.toggle_btn.configure(state="disabled")
+            self.status_label.configure(text=self.t("gpu_downloading"))
+            if self.gpu_dl_btn and self.gpu_dl_btn.winfo_exists():
+                self.gpu_dl_btn.configure(state="disabled", text=self.t("gpu_downloading"))
+
+            def auto_gpu_worker():
+                ok, err = download_and_extract_gpu_pack(vendor, lambda: not self.app_alive)
+                self.ui_queue.put(("auto_gpu_ready", (ok, err, sys_dev)))
+
+            threading.Thread(target=auto_gpu_worker, daemon=True).start()
+            return
+
+        self._finish_start(sys_dev)
+
+    def _finish_start(self, sys_dev):
+        self.is_starting = False
+        self.toggle_btn.configure(state="normal")
         try:
-            self.engine = TranslationEngine(self.cfg)
+            self.engine = TranslationEngine(self.cfg, gpu_info=self.gpu_info)
         except Exception as e:
             self.status_label.configure(text=f"{self.t('err_ai')}: {e}")
             return
@@ -1986,6 +2166,8 @@ class MoneyLiveTranslatorApp:
             ).start()
 
     def _stop(self):
+        self.is_starting = False
+        self.toggle_btn.configure(state="normal")
         if self.stop_event:
             self.stop_event.set()
         for stream in self.active_streams:
@@ -2135,6 +2317,22 @@ class MoneyLiveTranslatorApp:
                 self.is_downloading = False
                 self.status_label.configure(text=msg)
                 self._render_key_fields()
+            elif kind == "gpu_dl_done":
+                ok, msg = payload
+                self.is_downloading_gpu = False
+                self.status_label.configure(text=msg)
+                self._render_key_fields()
+            elif kind == "auto_gpu_ready":
+                ok, err, sys_dev = payload
+                self.is_downloading_gpu = False
+                if ok:
+                    self.status_label.configure(text=self.t("gpu_dl_done"))
+                    self._render_key_fields()
+                else:
+                    self.status_label.configure(text=f"{self.t('gpu_dl_err')}: {err}")
+                    self._render_key_fields()
+                if self.app_alive and self.is_starting:
+                    self._finish_start(sys_dev)
 
         self.overlay.check_timeout()
         self.root.after(100, self._poll_ui_queue)

@@ -1,19 +1,21 @@
-=== INSTRUKCJA KOMPILACJI I BUDOWY INSTALATORA (v2.8.1) ===
+=== INSTRUKCJA KOMPILACJI I BUDOWY INSTALATORA (v2.8.3, MoneyMitchStudios) ===
 
 1. Zainstaluj wymagane biblioteki:
    pip install -r requirements.txt
 
-2. Upewnij się, że w folderze 'whisper_vulkan' masz TYLKO:
+2. Upewnij się, że w folderze 'cpu_blas' obok MoneyLiveTranslator.pyw masz pliki bazowe CPU/BLAS:
    - whisper-server.exe
-   - biblioteki .dll (whisper.dll, ggml*.dll, libopenblas.dll lub pliki CUDA)
-   (Bez plików .bin — aplikacja pobiera je sama na żądanie!)
+   - whisper.dll, ggml.dll, ggml-base.dll, ggml-blas.dll, libopenblas.dll
+   - pliki ggml-cpu-*.dll
+   (Bez ciężkich plików CUDA — paczki GPU pobierają się automatycznie z GitHub Releases tag/mf!)
 
 3. Wygeneruj plik ikony logo.ico z logo.png:
    python -c "from PIL import Image; Image.open('logo.png').save('logo.ico', sizes=[(256,256),(64,64),(32,32),(16,16)])"
 
 4. Zbuduj plik .exe za pomocą PyInstallera:
-   pyinstaller --onedir --noconsole --name "MoneyLiveTranslator" --icon "logo.ico" --add-data "logo.png;." --add-data "whisper_vulkan;whisper_vulkan" --collect-all customtkinter MoneyLiveTranslator.pyw
+   pyinstaller --onedir --noconsole --name "MoneyLiveTranslator" --icon "logo.ico" --add-data "logo.png;." --add-data "cpu_blas;cpu_blas" --collect-all customtkinter MoneyLiveTranslator.pyw
 
 5. Skompiluj instalator w Inno Setup:
    Kliknij prawym przyciskiem myszy na 'setup.iss' -> Compile.
-   Gotowy instalator pojawi się w: installer\MoneyLiveTranslator_Setup_2.8.1.exe
+   Gotowy instalator pojawi się w: installer\MoneyLiveTranslator_Setup_2.8.3.exe
+   Wydawca: MoneyMitchStudios.

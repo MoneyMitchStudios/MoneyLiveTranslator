@@ -1,11 +1,11 @@
 [Setup]
 AppName=MoneyLiveTranslator
-AppVersion=2.8.1
+AppVersion=2.8.3
 AppPublisher=MoneyMitchStudios
 DefaultDirName={autopf}\MoneyLiveTranslator
 DefaultGroupName=MoneyLiveTranslator
 OutputDir=installer
-OutputBaseFilename=MoneyLiveTranslator_Setup_2.8.1
+OutputBaseFilename=MoneyLiveTranslator_Setup_2.8.3
 SetupIconFile=logo.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
